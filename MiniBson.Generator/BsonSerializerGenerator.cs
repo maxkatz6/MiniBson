@@ -231,6 +231,9 @@ public sealed class BsonSerializerGenerator : IIncrementalGenerator
         sb.AppendLine();
 
         GenerateGetSerializedSizeMethod(sb, contextClass.SerializableTypes);
+        sb.AppendLine();
+
+        GenerateInteropMembers(sb, contextClass.SerializableTypes);
 
         // The fallback for each member with a MINIBSON001 diagnostic.
         if (diagnostics.HasAny)
@@ -1135,6 +1138,54 @@ public sealed class BsonSerializerGenerator : IIncrementalGenerator
             type => $"return Read{GetSafeMethodName(type)}(ref reader);",
             "deserialization");
 
+        sb.AppendLine("    }");
+    }
+
+    private static void GenerateInteropMembers(StringBuilder sb, EquatableList<TypeInfo> types)
+    {
+        sb.AppendLine("    private static class __SupportedTypes");
+        sb.AppendLine("    {");
+        sb.AppendLine("        public static readonly global::System.Type[] Types = new global::System.Type[]");
+        sb.AppendLine("        {");
+        foreach (var type in types)
+            sb.AppendLine($"            typeof({type.FullyQualifiedName}),");
+        sb.AppendLine("        };");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// The types that this context accepts as a top-level value.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public global::System.Collections.Generic.IReadOnlyList<global::System.Type> SupportedTypes => __SupportedTypes.Types;");
+        sb.AppendLine();
+
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Returns whether this context accepts <paramref name=\"type\"/> as a top-level value.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public bool IsSupported(global::System.Type type)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (type is null) throw new ArgumentNullException(nameof(type));");
+        sb.AppendLine("        return global::System.Array.IndexOf(__SupportedTypes.Types, type) >= 0;");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Serializes the given object to the BSON format, written to <paramref name=\"output\"/>.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public void Serialize(object input, global::System.Buffers.IBufferWriter<byte> output)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        if (output is null) throw new ArgumentNullException(nameof(output));");
+        sb.AppendLine("        Serialize(input, new BsonWriter(output));");
+        sb.AppendLine("    }");
+        sb.AppendLine();
+
+        sb.AppendLine("    /// <summary>");
+        sb.AppendLine("    /// Deserializes one BSON document to an object of the given type.");
+        sb.AppendLine("    /// </summary>");
+        sb.AppendLine("    public object? Deserialize(global::System.ReadOnlySpan<byte> document, global::System.Type type)");
+        sb.AppendLine("    {");
+        sb.AppendLine("        var reader = new BsonReader(document);");
+        sb.AppendLine("        return Deserialize(ref reader, type);");
         sb.AppendLine("    }");
     }
 
